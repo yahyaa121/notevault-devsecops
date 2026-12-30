@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Reset password — NoteVault{% endblock %}
+{% block auth %}
+<div class="auth-card">
+  <div class="auth-brand"><span class="mark">N</span> NoteVault</div>
+  <h1>Reset your password</h1>
+  <p class="sub">We'll send a reset link to your account.</p>
+  <form method="post" action="{{ url_for('forgot') }}">
+    <label>Username</label>
+    <input type="text" name="username" autofocus>
+    <button class="btn" type="submit">Send reset link</button>
+  </form>
+  {% if link %}
+  <div class="alert ok" style="margin-top:16px">
+    A reset link has been generated for <strong>{{ username }}</strong>:<br>
+    <a href="{{ link }}">Continue to reset</a>
+  </div>
+  {% endif %}
+  <div class="auth-foot"><a href="{{ url_for('login') }}">Back to sign in</a></div>
+</div>
+{% endblock %}

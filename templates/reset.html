@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Set new password — NoteVault{% endblock %}
+{% block auth %}
+<div class="auth-card">
+  <div class="auth-brand"><span class="mark">N</span> NoteVault</div>
+  {% if done %}
+    <h1>Password updated</h1>
+    <p class="sub">Your password for <strong>{{ user }}</strong> has been changed.</p>
+    <a class="btn" href="{{ url_for('login') }}">Sign in</a>
+  {% else %}
+    <h1>Set a new password</h1>
+    <p class="sub">Choose a new password for your account.</p>
+    {% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+    <form method="post" action="{{ url_for('reset') }}">
+      <label>Username</label>
+      <input type="text" name="user" value="{{ user }}">
+      <label>Reset code</label>
+      <input type="text" name="token" value="{{ token }}">
+      <label>New password</label>
+      <input type="password" name="password">
+      <button class="btn" type="submit">Update password</button>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

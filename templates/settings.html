@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Settings — NoteVault{% endblock %}
+{% block heading %}Settings{% endblock %}
+{% block body %}
+<p class="lead">Manage your workspace preferences.</p>
+
+<div class="card">
+  <h2>Link preview</h2>
+  <p class="hint">Paste a URL to generate a preview for your notes.</p>
+  <form method="get" action="{{ url_for('settings_preview') }}" class="row">
+    <div class="grow"><input type="text" name="url" value="{{ preview_url or '' }}" placeholder="https://example.com"></div>
+    <button class="btn ghost" type="submit">Preview</button>
+  </form>
+  {% if preview %}<div style="margin-top:14px"><pre>{{ preview }}</pre></div>{% endif %}
+</div>
+
+<div class="card">
+  <h2>Backup &amp; restore</h2>
+  <p class="hint">Paste a previously exported backup to restore your notes.</p>
+  <form method="post" action="{{ url_for('settings_restore') }}">
+    <label>Backup data</label>
+    <textarea name="data" placeholder="Paste exported backup here…"></textarea>
+    <button class="btn" type="submit">Restore</button>
+  </form>
+  {% if restore_result %}<div class="alert ok" style="margin-top:14px">{{ restore_result }}</div>{% endif %}
+</div>
+
+<div class="card">
+  <h2>Diagnostics</h2>
+  <p class="hint">Check connectivity to a host.</p>
+  <form method="get" action="{{ url_for('settings_diagnostics') }}" class="row">
+    <div class="grow"><input type="text" name="host" value="{{ diag_host or '127.0.0.1' }}"></div>
+    <button class="btn ghost" type="submit">Run check</button>
+  </form>
+  {% if diag_output %}<div style="margin-top:14px"><pre>{{ diag_output }}</pre></div>{% endif %}
+</div>
+{% endblock %}

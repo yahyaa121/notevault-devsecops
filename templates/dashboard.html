@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Notes — NoteVault{% endblock %}
+{% block heading %}Notes{% endblock %}
+{% block body %}
+<p class="lead">All notes in your workspace.</p>
+
+<div class="card">
+  <form method="get" action="{{ url_for('search') }}" class="row">
+    <div class="grow">
+      <input type="search" name="q" placeholder="Search notes…">
+    </div>
+    <button class="btn ghost" type="submit">Search</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>New note</h2>
+  <p class="hint">Notes support rich text formatting.</p>
+  <form method="post" action="{{ url_for('new_note') }}">
+    <label>Title</label>
+    <input type="text" name="title">
+    <label>Content</label>
+    <textarea name="content"></textarea>
+    <button class="btn" type="submit">Save note</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Recent notes</h2>
+  {% if notes %}
+    {% for note in notes %}
+    <div class="list-item">
+      <div>
+        <div class="t"><a href="{{ url_for('view_note', note_id=note['id']) }}">{{ note['title'] }}</a></div>
+        <div class="m">Updated by {{ note['owner'] }}</div>
+      </div>
+      <a class="btn ghost" href="{{ url_for('view_note', note_id=note['id']) }}">Open</a>
+    </div>
+    {% endfor %}
+  {% else %}
+    <p class="hint">No notes yet. Create your first note above.</p>
+  {% endif %}
+</div>
+{% endblock %}

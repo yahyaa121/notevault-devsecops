@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Files — NoteVault{% endblock %}
+{% block heading %}Files{% endblock %}
+{% block body %}
+<p class="lead">Shared attachments in your workspace.</p>
+
+<div class="card">
+  <h2>Attachments</h2>
+  {% for f in attachments %}
+  <div class="list-item">
+    <div><div class="t">{{ f }}</div><div class="m">Shared file</div></div>
+    <a class="btn ghost" href="{{ url_for('files_view', name=f) }}">View</a>
+  </div>
+  {% endfor %}
+</div>
+
+{% if viewing %}
+<div class="card">
+  <h2>{{ viewing }}</h2>
+  <pre>{{ file_content }}</pre>
+</div>
+{% endif %}
+{% endblock %}

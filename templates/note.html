@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{% if note %}{{ note['title'] }}{% else %}Note{% endif %} — NoteVault{% endblock %}
+{% block heading %}Notes{% endblock %}
+{% block body %}
+<p class="lead"><a href="{{ url_for('dashboard') }}">← Back to notes</a></p>
+{% if note %}
+<div class="card">
+  <h2 style="font-size:18px">{{ note['title'] }}</h2>
+  <p class="hint">Updated by {{ note['owner'] }}</p>
+  <hr style="border:none;border-top:1px solid var(--line);margin:14px 0">
+  <div class="rich">{{ note['content'] | safe }}</div>
+</div>
+{% else %}
+<div class="card"><p class="hint">This note doesn't exist.</p></div>
+{% endif %}
+{% endblock %}

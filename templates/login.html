@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Sign in — NoteVault{% endblock %}
+{% block auth %}
+<div class="auth-card">
+  <div class="auth-brand"><span class="mark">N</span> NoteVault</div>
+  <h1>Welcome back</h1>
+  <p class="sub">Sign in to your workspace.</p>
+  {% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+  <form method="post" action="{{ url_for('login') }}">
+    <label>Username</label>
+    <input type="text" name="username" autofocus>
+    <label>Password</label>
+    <input type="password" name="password">
+    <button class="btn" type="submit">Sign in</button>
+  </form>
+  <div class="auth-foot">
+    <a href="{{ url_for('forgot') }}">Forgot password?</a> &nbsp;·&nbsp;
+    <a href="{{ url_for('register') }}">Create account</a>
+  </div>
+</div>
+{% endblock %}

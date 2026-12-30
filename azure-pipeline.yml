@@ -1,0 +1,225 @@
+trigger:
+  branches:
+    include:
+    - main
+pool:
+  vmImage: ubuntu-latest
+variables:
+- name: SEMGREP_ERROR_THRESHOLD
+  value: 3
+- name: ZAP_HIGH_THRESHOLD
+  value: 5
+- name: ZAP_MEDIUM_THRESHOLD
+  value: 15
+stages:
+- stage: Build
+  displayName: 'Build — Install & Start NoteVault'
+  jobs:
+  - job: StartApp
+    displayName: 'Install Dependencies & Start Flask'
+    steps:
+    - task: 6d15af64-176c-496d-b583-fd2ae21d4df4@1
+      inputs:
+        repository: self
+        fetchDepth: 0
+    - task: CmdLine@2
+      displayName: 'Install NoteVault Dependencies'
+      inputs:
+        script: |
+          python3 -m pip install --upgrade pip
+          pip install -r requirements.txt
+    - task: CmdLine@2
+      displayName: 'Seed NoteVault Database'
+      inputs:
+        script: |
+          python3 seed.py
+    - task: CmdLine@2
+      displayName: 'Start NoteVault & Health Check'
+      inputs:
+        script: |
+          nohup python3 app.py > flask.log 2>&1 &
+          echo "Waiting for Flask to be ready..."
+          for i in $(seq 1 15); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:5000/login)
+            if [ "$STATUS" = "200" ]; then
+              echo "Flask is up (HTTP 200)"
+              exit 0
+            fi
+            echo "Attempt $i — got HTTP $STATUS, retrying in 2s..."
+            sleep 2
+          done
+          echo "Flask failed to start. Logs:"
+          cat flask.log
+          exit 1
+- stage: SAST
+  displayName: 'SAST — Semgrep Static Analysis'
+  dependsOn:
+  - Build
+  jobs:
+  - job: Semgrep
+    displayName: 'Run Semgrep + Threshold Gate'
+    steps:
+    - task: 6d15af64-176c-496d-b583-fd2ae21d4df4@1
+      inputs:
+        repository: self
+        fetchDepth: 0
+    - task: CmdLine@2
+      displayName: 'Install Semgrep'
+      inputs:
+        script: |
+          pip install semgrep
+    - task: CmdLine@2
+      displayName: 'Run Semgrep Scan'
+      inputs:
+        script: |
+          semgrep scan \
+            --config=p/python \
+            --config=p/flask \
+            --config=p/owasp-top-ten \
+            --severity ERROR \
+            --json \
+            --exclude=venv \
+            --output=semgrep.json \
+            . 2>/dev/null || true
+    - task: CmdLine@2
+      displayName: 'Semgrep Security Gate — Threshold Check'
+      inputs:
+        script: |
+          python3 -c "
+          import json, sys
+
+          with open('semgrep.json') as f:
+              data = json.load(f)
+
+          results = data.get('results', [])
+          errors = [r for r in results if r['extra']['severity'] == 'ERROR']
+          count = len(errors)
+          threshold = int('$(SEMGREP_ERROR_THRESHOLD)')
+
+          print('=' * 60)
+          print('SEMGREP SECURITY GATE')
+          print('=' * 60)
+          for r in errors:
+              print(f\"  [ERROR] {r['check_id']}\")
+              print(f\"          → {r['path']}:{r['start']['line']}\")
+          print()
+          print(f'  Findings : {count}')
+          print(f'  Threshold: {threshold}')
+          print()
+
+          if count > threshold:
+              print(f'  GATE FAILED — {count - threshold} new critical finding(s) detected.')
+              print('  A vulnerability beyond the known NoteVault baseline was introduced.')
+              sys.exit(1)
+          else:
+              print('  GATE PASSED — No new critical findings beyond accepted baseline.')
+              sys.exit(0)
+          "
+    - task: PublishBuildArtifacts@1
+      inputs:
+        pathToPublish: 'semgrep.json'
+        artifactName: 'semgrep-report'
+      displayName: 'Publish Semgrep Report'
+      condition: always()
+- stage: DAST
+  displayName: 'DAST — OWASP ZAP Baseline Scan'
+  dependsOn:
+  - Build
+  jobs:
+  - job: ZAP
+    displayName: 'Run ZAP + Threshold Gate'
+    steps:
+    - task: 6d15af64-176c-496d-b583-fd2ae21d4df4@1
+      inputs:
+        repository: self
+        fetchDepth: 0
+    - task: CmdLine@2
+      displayName: 'Restart NoteVault for DAST Stage'
+      inputs:
+        script: |
+          python3 -m pip install --upgrade pip
+          pip install -r requirements.txt
+          python3 seed.py
+          nohup python3 app.py > flask.log 2>&1 &
+          echo "Waiting for Flask..."
+          for i in $(seq 1 15); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:5000/login)
+            if [ "$STATUS" = "200" ]; then
+              echo "Flask is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          cat flask.log
+          exit 1
+    - task: CmdLine@2
+      displayName: 'Run ZAP Baseline Passive Scan'
+      inputs:
+        script: |
+          mkdir -p $(Build.ArtifactStagingDirectory)/zap-output
+          chmod 777 $(Build.ArtifactStagingDirectory)/zap-output
+
+          docker pull ghcr.io/zaproxy/zaproxy:stable
+
+          docker run --rm --network="host" \
+            -v $(Build.ArtifactStagingDirectory)/zap-output:/zap/wrk/:rw \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py \
+            -t http://localhost:5000/login \
+            -r zap-report.html \
+            -J zap-report.json \
+            -I
+          # -I flag: ZAP always exits 0 — our threshold script controls the gate
+    - task: CmdLine@2
+      displayName: 'ZAP Security Gate — Threshold Check'
+      inputs:
+        script: |
+          python3 -c "
+          import json, sys
+
+          with open('$(Build.ArtifactStagingDirectory)/zap-output/zap-report.json') as f:
+              data = json.load(f)
+
+          runs = data.get('runs', [])
+          results = runs[0].get('results', []) if runs else []
+
+          # SARIF severity levels from ZAP:
+          # error   = High
+          # warning = Medium
+          # note    = Low
+          # none    = Informational
+          high   = sum(1 for r in results if r.get('level') == 'error')
+          medium = sum(1 for r in results if r.get('level') == 'warning')
+
+          high_threshold   = int('$(ZAP_HIGH_THRESHOLD)')
+          medium_threshold = int('$(ZAP_MEDIUM_THRESHOLD)')
+
+          print('=' * 60)
+          print('ZAP SECURITY GATE')
+          print('=' * 60)
+          print(f'  High   findings : {high}  / threshold: {high_threshold}')
+          print(f'  Medium findings : {medium} / threshold: {medium_threshold}')
+          print()
+
+          failed = False
+
+          if high > high_threshold:
+              print(f'  GATE FAILED — {high - high_threshold} new High severity finding(s) detected.')
+              failed = True
+
+          if medium > medium_threshold:
+              print(f'  GATE FAILED — {medium - medium_threshold} new Medium severity finding(s) detected.')
+              failed = True
+
+          if not failed:
+              print('  GATE PASSED — No new findings beyond accepted baseline.')
+
+          sys.exit(1 if failed else 0)
+          "
+    - task: PublishBuildArtifacts@1
+      inputs:
+        pathToPublish: '$(Build.ArtifactStagingDirectory)/zap-output'
+        artifactName: 'zap-report'
+      displayName: 'Publish ZAP Report'
+      condition: always()
+

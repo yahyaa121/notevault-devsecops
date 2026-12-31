@@ -96,3 +96,7 @@ semgrep --config p/python --config p/flask --config p/security-audit .
 # DAST: point ZAP at http://127.0.0.1:5000 ; log in so the spider crawls
 # authenticated pages, then run an active scan.
 ```
+
+## License
+
+The original project code is licensed under the [MIT License](LICENSE). Third-party materials retain their respective licenses and rights.
